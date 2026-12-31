@@ -78,8 +78,19 @@ Other MSI power supplies without a USB port are not concerned. **Not affiliated 
 
 ## Install
 
-Requirements: Linux with systemd and udev, Python 3.8 or later (with its standard `venv` and `curses`
-modules; on Debian/Ubuntu install `python3-venv`).
+Requirements:
+
+- Linux with systemd and udev (tested on Fedora 42; CI runs the test suite on Ubuntu 24.04).
+- Python 3.8 or later with its standard `venv` and `curses` modules. On Debian/Ubuntu, install
+  `python3-venv` (and `python3-curses` if the module is missing). The installer checks this and stops
+  with a message otherwise.
+- `root` for the system install, and network access once while `pip` builds the package (it downloads
+  the build toolchain). No network access is needed afterwards.
+- A supported power supply connected to a USB port of the machine (directly or through a hub; behind a
+  USB sharing switch, the switch must route it to this machine).
+
+What is **not** needed: no kernel module, no kernel headers, no `pip` package from PyPI at run time,
+no change to the system Python or to other Python environments.
 
 ### From this repository (recommended: daemon + command for every user)
 
@@ -91,7 +102,9 @@ msi-psu status
 msi-psu tui
 ```
 
-The installer is idempotent. It creates:
+The installer is idempotent: re-running it upgrades the installed copy. It installs the committed
+state of the checkout (`git archive HEAD`), or the working tree when it holds uncommitted changes, and
+leaves the checkout itself untouched. It creates:
 
 | What | Where |
 |---|---|
@@ -217,6 +230,7 @@ Grafana dashboard.
 | `daemon unavailable and direct access failed` | The daemon is not running (`systemctl status msi-psu`) and direct access is not permitted. |
 | Reads fail with `no reply` | Another tool is polling at the same time, or `usbhid-dump` is running: it detaches the kernel driver while it works. Stop it and retry. |
 | Control answers `forbidden` | Daemon started without `--allow-write` (see above) or client not root. |
+| `no supported MSI power supply` after a system upgrade of Python | The virtualenv in `/opt/msi-psu` was built with the previous Python. Re-run `sudo ./scripts/install-systemd.sh` (or first the uninstall script). |
 
 ## Development
 

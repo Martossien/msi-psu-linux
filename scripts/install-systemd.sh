@@ -12,6 +12,7 @@
 #   MSI_PSU_SOURCE   package source (default: this git checkout); e.g. "git+https://github.com/Martossien/msi-psu-linux.git"
 #   PREFIX           install prefix (default /opt/msi-psu)
 #   PYTHON           Python 3 interpreter used to create the virtualenv (default python3)
+# Network access is needed once, while pip installs the package (it downloads the build toolchain).
 set -euo pipefail
 
 PREFIX="${PREFIX:-/opt/msi-psu}"
@@ -29,6 +30,7 @@ die() { printf '\033[1;31m[msi-psu] %s\033[0m\n' "$*" >&2; exit 1; }
 [[ -d $SOURCE ]] || die "source directory not found: $SOURCE"
 command -v systemctl >/dev/null || die "systemd is required"
 command -v udevadm >/dev/null || die "udev is required"
+command -v tar >/dev/null || die "tar is required"
 "$PYTHON" -c 'import venv, curses' 2>/dev/null || die "$PYTHON lacks the venv or curses module"
 
 log "1/5 system user and group '$SERVICE_USER'"
@@ -42,7 +44,17 @@ log "2/5 virtualenv in $PREFIX"
 if [[ ! -x $PREFIX/bin/python ]]; then
     "$PYTHON" -m venv "$PREFIX"
 fi
-"$PREFIX/bin/pip" install --quiet --no-deps --force-reinstall "$SOURCE"
+# Build from a clean export: pip would otherwise leave build/ and *.egg-info/ inside the checkout.
+# A clean git checkout exports its HEAD; otherwise the working tree is copied as is.
+build_dir="$(mktemp -d)"
+trap 'rm -rf "$build_dir"' EXIT
+if git -C "$SOURCE" rev-parse HEAD >/dev/null 2>&1 && [[ -z $(git -C "$SOURCE" status --porcelain) ]]; then
+    git -C "$SOURCE" archive HEAD | tar -x -C "$build_dir"
+else
+    cp -a "$SOURCE/." "$build_dir/"
+    rm -rf "$build_dir/.git"
+fi
+"$PREFIX/bin/pip" install --quiet --no-deps --force-reinstall "$build_dir"
 "$PREFIX/bin/msi-psu" version >/dev/null
 ln -sfn "$PREFIX/bin/msi-psu" /usr/local/bin/msi-psu
 chmod -R a+rX "$PREFIX"
