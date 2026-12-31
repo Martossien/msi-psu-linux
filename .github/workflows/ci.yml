@@ -9,14 +9,15 @@ on:
 jobs:
   test:
     name: Tests (Python ${{ matrix.python-version }})
-    runs-on: ubuntu-latest
+    # Ubuntu 24.04 still provides every Python from 3.8 to 3.13 through actions/setup-python.
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.8", "3.9", "3.10", "3.11", "3.12", "3.13"]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python-version }}
       - name: Install
@@ -27,25 +28,28 @@ jobs:
         run: ruff check src tests
       - name: Unit tests
         run: python -m unittest discover -s tests -t . -v
+      - name: Shell scripts
+        run: shellcheck scripts/*.sh
       - name: Command line smoke test (no device)
+        # Without a power supply the status command exits with code 4 ("no data").
         run: |
           msi-psu version
           msi-psu --help
-          msi-psu status --direct; test $? -eq 4
+          msi-psu status --direct || test $? -eq 4
 
   build:
     name: Build distribution
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     needs: test
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - run: pip install build twine
       - run: python -m build
       - run: twine check dist/*
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v5
         with:
           name: dist
           path: dist/
