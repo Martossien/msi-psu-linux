@@ -1,0 +1,8 @@
+# Grant read/write access to the supported MSI power supplies to the "msi-psu" system group.
+# Write access on /dev/hidrawN is required even for reading: the HID protocol needs an output
+# report (the question) before every input report (the answer). Control commands are still
+# gated inside the daemon (see systemd/msi-psu.service).
+#
+# Product IDs: 56d4 MEG Ai1300P PCIE5, e749 MEG Ai1000P PCIE5, c9eb MEG Ai1600T,
+#              aa6f MPG Ai1300TS PCIE5, 808c MPG Ai1600TS PCIE5
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0db0", ATTRS{idProduct}=="56d4|e749|c9eb|aa6f|808c", GROUP="msi-psu", MODE="0660"

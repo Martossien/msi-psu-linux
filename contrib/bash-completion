@@ -1,0 +1,25 @@
+# Bash completion for msi-psu. Installed by scripts/install-systemd.sh into
+# /usr/share/bash-completion/completions/msi-psu (also works when sourced).
+_msi_psu() {
+    local cur prev commands
+    COMPREPLY=()
+    cur="${COMP_WORDS[COMP_CWORD]}"
+    prev="${COMP_WORDS[COMP_CWORD-1]}"
+    commands="status info history watch tui log prometheus daemon raw fan zero-fan multirail save version"
+    case "$prev" in
+        --socket|--device|-o|--output) return ;;
+        --mode) COMPREPLY=($(compgen -W "silent custom" -- "$cur")); return ;;
+        --http-bind) COMPREPLY=($(compgen -W "127.0.0.1" -- "$cur")); return ;;
+        fan|zero-fan|multirail)
+            if [[ $cur == -* || ${COMP_WORDS[COMP_CWORD-2]} == "$prev" ]]; then
+                COMPREPLY=($(compgen -W "--yes --save --duty --mode on off" -- "$cur"))
+            fi
+            return ;;
+    esac
+    if [[ $cur == -* ]]; then
+        COMPREPLY=($(compgen -W "--socket --device --direct --daemon -v --json --info --yes" -- "$cur"))
+    elif [[ -z "$(echo "$commands" | tr ' ' '\n' | grep -x "$prev")" ]]; then
+        COMPREPLY=($(compgen -W "$commands" -- "$cur"))
+    fi
+}
+complete -F _msi_psu msi-psu

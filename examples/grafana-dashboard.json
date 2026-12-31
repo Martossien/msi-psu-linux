@@ -1,0 +1,51 @@
+{
+  "title": "MSI power supply",
+  "uid": "msi-psu",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "5s",
+  "time": { "from": "now-1h", "to": "now" },
+  "panels": [
+    {
+      "id": 1, "type": "timeseries", "title": "Output power (W)", "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "fieldConfig": { "unit": "watt", "min": 0 },
+      "targets": [
+        { "refId": "A", "expr": "msi_psu_watts_out", "legendFormat": "output" },
+        { "refId": "B", "expr": "msi_psu_watts_in_est", "legendFormat": "input (estimated)" },
+        { "refId": "C", "expr": "msi_psu_watts_out_max{window=\"5m\"}", "legendFormat": "5 min max" }
+      ]
+    },
+    {
+      "id": 2, "type": "timeseries", "title": "Temperature and fan", "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "fieldConfig": { "unit": "short", "custom": { "axisPlacement": "left" } },
+      "targets": [
+        { "refId": "A", "expr": "msi_psu_temperature_celsius", "legendFormat": "temperature (°C)" },
+        { "refId": "B", "expr": "msi_psu_fan_rpm", "legendFormat": "fan (RPM)" }
+      ]
+    },
+    {
+      "id": 3, "type": "timeseries", "title": "Rail currents (A)", "gridPos": { "x": 0, "y": 8, "w": 12, "h": 8 },
+      "fieldConfig": { "unit": "amp" },
+      "targets": [
+        { "refId": "A", "expr": "msi_psu_rail_current_amps", "legendFormat": "{{rail}}" }
+      ]
+    },
+    {
+      "id": 4, "type": "timeseries", "title": "Voltages and efficiency", "gridPos": { "x": 12, "y": 8, "w": 6, "h": 8 },
+      "targets": [
+        { "refId": "A", "expr": "msi_psu_rail_voltage_volts", "legendFormat": "{{rail}}" },
+        { "refId": "B", "expr": "msi_psu_efficiency_percent", "legendFormat": "efficiency (%)" }
+      ]
+    },
+    {
+      "id": 5, "type": "stat", "title": "Alerts active", "gridPos": { "x": 18, "y": 8, "w": 3, "h": 8 },
+      "targets": [ { "refId": "A", "expr": "sum(msi_psu_alert_active)" } ],
+      "fieldConfig": { "thresholds": { "mode": "absolute", "steps": [ { "color": "green", "value": null }, { "color": "red", "value": 1 } ] } }
+    },
+    {
+      "id": 6, "type": "stat", "title": "Daemon", "gridPos": { "x": 21, "y": 8, "w": 3, "h": 8 },
+      "targets": [ { "refId": "A", "expr": "msi_psu_up" } ],
+      "mappings": [ { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } } ]
+    }
+  ]
+}

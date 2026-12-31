@@ -1,0 +1,50 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "msi-psu-linux"
+dynamic = ["version"]
+description = "Monitor and control MSI power supplies with a USB-HID interface on Linux (MEG Ai1300P PCIE5 and siblings): daemon, nvtop-like TUI, CLI, Prometheus metrics."
+readme = "README.md"
+requires-python = ">=3.8"
+license = { text = "MIT" }
+authors = [{ name = "Martossien" }]
+keywords = ["msi", "psu", "power-supply", "hid", "hidraw", "monitoring", "prometheus", "tui", "nvtop", "ai1300p"]
+classifiers = [
+    "Development Status :: 5 - Production/Stable",
+    "Environment :: Console",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.8",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: System :: Monitoring",
+    "Topic :: System :: Hardware",
+]
+urls = { Homepage = "https://github.com/Martossien/msi-psu-linux", Documentation = "https://github.com/Martossien/msi-psu-linux/tree/main/docs" }
+
+[project.scripts]
+msi-psu = "msi_psu.cli:main"
+
+[project.optional-dependencies]
+dev = ["ruff>=0.4"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.dynamic]
+version = { attr = "msi_psu.__version__" }
+
+[tool.ruff]
+line-length = 120
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = ["E731"]

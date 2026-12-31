@@ -1,0 +1,9 @@
+# Prometheus scrape configuration for the msi-psu daemon (HTTP on 127.0.0.1:9460).
+# Merge into prometheus.yml or drop this file into /etc/prometheus/file_sd/ as a file_sd target.
+scrape_configs:
+  - job_name: msi-psu
+    scrape_interval: 5s
+    static_configs:
+      - targets: ["127.0.0.1:9460"]
+        labels:
+          host: inference-server
