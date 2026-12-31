@@ -7,6 +7,11 @@
 #   * this unit allows them:  systemctl edit msi-psu  ->  [Service]
 #                              Environment=MSI_PSU_ALLOW_WRITE=1
 #   * the client runs as root (checked with SO_PEERCRED).
+#
+# Graphics cards wired to THIS power supply (the daemon reads every card through nvidia-smi, but
+# only you know the wiring):  systemctl edit msi-psu  ->  [Service]
+#                                                        Environment=MSI_PSU_GPUS=0,3
+# (indexes shown by `msi-psu gpus`, or PCIe addresses such as 01:00.0; "all" or "none").
 [Unit]
 Description=MSI power supply monitoring daemon (socket API + Prometheus /metrics)
 Documentation=https://github.com/Martossien/msi-psu-linux

@@ -6,6 +6,7 @@ import time
 import unittest
 import urllib.request
 
+from msi_psu import gpus as G
 from msi_psu.client import ClientError, DaemonClient, daemon_available
 from msi_psu.service import Daemon, peer_uid
 from tests.test_device import FakePsu, hx
@@ -45,6 +46,7 @@ class DaemonTestCase(unittest.TestCase):
 
     def start(self, **kw):
         kw.setdefault("http_port", 0)
+        kw.setdefault("gpu_query", G.GpuMonitor(query=lambda: None).query)
         self.daemon = Daemon(interval=0.02, socket_path=self.sock, factory=self.factory, **kw)
         self.daemon.start()
         self.assertTrue(wait_for(lambda: self.daemon.sampler.last_sample is not None))
@@ -64,6 +66,7 @@ class TestDaemon(DaemonTestCase):
         self.assertTrue(wait_for(lambda: len(client.history(5)) >= 2))
         info = client.info()
         self.assertEqual(info["serial"], "20250907-00104")
+        self.assertIn("gpus", status)
         self.assertEqual(client.read(0xE0)[:8], "ff d2 13")
 
     def test_bad_and_unknown_requests(self):

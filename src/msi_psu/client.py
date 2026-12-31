@@ -7,7 +7,11 @@ import socket
 from typing import Optional
 
 from .device import DeviceError, MsiPsu
+from .gpus import GpuMonitor, summarize
 from .service import DEFAULT_SOCKET, RingBuffer
+
+EMPTY_GPUS = {"gpus": [], "summary": summarize([], None), "available": False, "age_s": None, "stale": True,
+              "error": "no data"}
 
 
 class ClientError(Exception):
@@ -81,6 +85,10 @@ class Source:
     def info(self) -> Optional[dict]:
         raise NotImplementedError
 
+    def gpus(self) -> dict:
+        """Graphics card readings (see gpus.GpuMonitor.snapshot)."""
+        return dict(EMPTY_GPUS)
+
     def close(self) -> None:
         pass
 
@@ -93,6 +101,7 @@ class DaemonSource(Source):
     def __init__(self, socket_path: str = DEFAULT_SOCKET):
         self.client = DaemonClient(socket_path)
         self.kind_ = "daemon"
+        self._gpus: Optional[dict] = None
 
     @property
     def kind(self) -> str:
@@ -102,6 +111,8 @@ class DaemonSource(Source):
         data = self.client.status()
         if data["sample"] is None:
             raise ClientError(f"no recent sample ({data['last_error'] or 'daemon warming up'})")
+        if "gpus" in data:
+            self._gpus = data["gpus"]
         return data["sample"]
 
     def history(self, seconds: float) -> list:
@@ -110,15 +121,24 @@ class DaemonSource(Source):
     def info(self) -> Optional[dict]:
         return self.client.info()
 
+    def gpus(self) -> dict:
+        if self._gpus is None:
+            self._gpus = self.client.request({"cmd": "gpus"})["data"]
+        return self._gpus
+
 
 class DirectSource(Source):
     """Polls the device itself (needs permission on /dev/hidrawN); keeps a short history for graphs."""
 
-    def __init__(self, device: Optional[str] = None, allow_write: bool = False, history_seconds: int = 900):
+    def __init__(self, device: Optional[str] = None, allow_write: bool = False, history_seconds: int = 900,
+                 psu_gpus: Optional[str] = None):
         self.device = MsiPsu(device=device, allow_write=allow_write)
         self.device.open()
         self.buffer = RingBuffer(max(10, int(history_seconds)))
         self._info: Optional[dict] = None
+        self.gpu = GpuMonitor(selection=psu_gpus, interval=2.0)
+        self.gpu.refresh()
+        self.gpu.start()
 
     @property
     def kind(self) -> str:
@@ -137,12 +157,16 @@ class DirectSource(Source):
             self._info = self.device.info()
         return self._info
 
+    def gpus(self) -> dict:
+        return self.gpu.snapshot()
+
     def close(self) -> None:
+        self.gpu.stop_event.set()
         self.device.close()
 
 
 def open_source(mode: str = "auto", socket_path: str = DEFAULT_SOCKET, device: Optional[str] = None,
-                allow_write: bool = False) -> Source:
+                allow_write: bool = False, psu_gpus: Optional[str] = None) -> Source:
     """`mode` is "auto" (daemon first, else direct), "daemon" or "direct"."""
     if mode in ("auto", "daemon"):
         try:
@@ -153,6 +177,6 @@ def open_source(mode: str = "auto", socket_path: str = DEFAULT_SOCKET, device: O
             else:
                 raise
     try:
-        return DirectSource(device, allow_write)
+        return DirectSource(device, allow_write, psu_gpus=psu_gpus)
     except DeviceError as e:
         raise ClientError(f"daemon unavailable and direct access failed: {e}") from e

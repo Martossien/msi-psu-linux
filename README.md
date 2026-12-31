@@ -144,6 +144,7 @@ msi-psu [--socket PATH] [--device NODE] [--direct | --daemon] COMMAND
 | `tui [--ascii]` | full-screen interface; `q` quit, `+`/`-` zoom the graph (1 min / 5 min / 15 min) |
 | `log [-i SECONDS] [-o FILE] [-c COUNT]` | CSV log, e.g. during a benchmark |
 | `prometheus [-o FILE]` | Prometheus exposition (textfile collector) |
+| `gpus [--json]` | graphics card readings from `nvidia-smi` and the subtotal wired to this unit |
 | `raw OPCODE REG` | raw register read in hex (`fa` or `51` only) |
 | `daemon [...]` | run the service (started by systemd in the recommended setup) |
 | `fan --mode silent\|custom [--duty N] [--save] [--yes]` | change the fan mode |
@@ -174,6 +175,26 @@ curl -s http://127.0.0.1:9460/metrics | grep msi_psu_watts_out
   `sudo msi-psu fan --mode silent --yes`.
 - **No write command has been executed on hardware by this project yet.** Test without `--save`,
   with `msi-psu tui` open in a second terminal.
+
+## Graphics cards (optional)
+
+The daemon also reads every NVIDIA card through `nvidia-smi` (power draw and limit, temperature,
+utilization, PCIe address). Two things to keep in mind:
+
+- These are **card-side readings**; the power supply only measures its own total output.
+- With several power supplies in one machine, only you know which cards are wired to this one.
+  Tell the daemon: `sudo systemctl edit msi-psu`, then `[Service]` / `Environment=MSI_PSU_GPUS=0,3`
+  (indexes from `msi-psu gpus`, or PCIe addresses such as `01:00.0`; `all`, `none`). The interface
+  then shows the subtotal of these cards next to the output of the power supply, and the remainder
+  drawn by everything else. Without this setting every card is listed, without attribution.
+
+```bash
+msi-psu gpus            # one line per card, plus the subtotal wired to this unit
+```
+
+Prometheus: `msi_psu_gpu_power_watts{index,bus}`, `msi_psu_gpu_temperature_celsius`,
+`msi_psu_gpu_utilization_percent`, `msi_psu_gpu_power_total_watts`, `msi_psu_gpu_power_on_psu_watts`.
+Without `nvidia-smi` (or without permission on the NVIDIA devices) the feature simply stays empty.
 
 ## Daemon API
 

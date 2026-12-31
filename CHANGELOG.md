@@ -4,6 +4,13 @@ All notable changes to this project are documented in this file. The format foll
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the versioning follows
 [SemVer](https://semver.org/).
 
+## [1.1.0] - 2026-12-31
+
+### Added
+- Graphics card readings through `nvidia-smi`: `msi-psu gpus`, a card box in the terminal interface,
+  `msi_psu_gpu_*` metrics. The list of cards wired to the monitored power supply is a user setting
+  (`MSI_PSU_GPUS`, or `--psu-gpus`), giving a subtotal next to the output of the unit.
+
 ## [1.0.0] - 2026-12-31
 
 ### Added

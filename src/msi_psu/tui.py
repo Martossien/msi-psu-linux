@@ -110,7 +110,7 @@ def _rail_lines(s: dict, ascii_mode: bool) -> List[str]:
 
 def render(sample: Optional[dict], history: Sequence[dict], info: Optional[dict], width: int, height: int,
            ascii_mode: bool = False, source: str = "daemon", graph_seconds: int = 60,
-           message: str = "") -> List[str]:
+           message: str = "", gpus: Optional[dict] = None) -> List[str]:
     """One frame as a list of exactly `height` lines of exactly `width` columns."""
     s = sample or {}
     w = max(width, MIN_COLS)
@@ -157,7 +157,8 @@ def render(sample: Optional[dict], history: Sequence[dict], info: Optional[dict]
     temp_box_lines = [fmt(s.get("temperature_c"), "5.1f", f" {deg}C")]
     fan_lines = [f"{fmt(s.get('fan_rpm'), '5d', ' RPM')}  {s.get('fan_mode_name', '?')}",
                  f"duty {fmt(s.get('fan_duty_percent'), '3d', ' %')}"]
-    bottom_rows = max(3, height - 1 - len(power_box) - 2)
+    has_cards = bool((gpus or {}).get("gpus"))
+    bottom_rows = max(3, height - 1 - len(power_box) - 2 - (1 if has_cards else 0))
     rails_w = w - 30 - 34 - 4
     if rails_w >= 44:  # one row: temperature | fan | rails, every box as high as the row
         height_row = min(bottom_rows, len(rails_all) + 2)
@@ -176,7 +177,40 @@ def render(sample: Optional[dict], history: Sequence[dict], info: Optional[dict]
     alert_line = f" ALERTS: {'none active' if not alerts else 'ACTIVE -> ' + ', '.join(alerts)} ({monitored} monitored)"
     help_text = HELP_ASCII if ascii_mode else HELP
     status_line = f" uptime {P.format_duration(s.get('uptime_s'))}  {sep}  {message or help_text}"
-    frame = [header] + _hcat(power_box, graph_box, w) + bottom + [alert_line, status_line]
+
+    # graphics cards (readings from nvidia-smi; which ones are wired to this unit is a user setting)
+    snap = gpus or {}
+    cards = snap.get("gpus") or []
+    summary = snap.get("summary") or {}
+    gpu_line = ""
+    if cards:
+        gpu_line = f" GPUS {summary.get('count', len(cards))}  {sep}  total {fmt(summary.get('total_w'), '.1f', ' W')}"
+        if summary.get("on_psu") is not None:
+            other = (watts or 0) - (summary.get("on_psu_w") or 0)
+            names = ", ".join(str(i) for i in summary["on_psu"]) or "none"
+            gpu_line += (f"  {sep}  on this PSU (GPU {names}) {fmt(summary.get('on_psu_w'), '.1f', ' W')}"
+                         f"  {sep}  other loads {other:6.1f} W")
+        elif summary.get("on_psu") is None and snap.get("available"):
+            gpu_line += f"  {sep}  attribution to this PSU not configured (MSI_PSU_GPUS)"
+    card_lines = []
+    for g in cards:
+        limit = g.get("power_limit_w") or 1
+        card_lines.append(
+            f"GPU{g.get('index', '?'):<2} {g.get('bus', '?'):<12} {(g.get('name') or '?')[:16]:<16} "
+            f"{bar((g.get('power_w') or 0) / limit, 10, ascii_mode)} "
+            f"{fmt(g.get('power_w'), '6.1f', ' W', '   n/a')} / {fmt(g.get('power_limit_w'), '4.0f', ' W', '  n/a')}"
+            f"  {fmt(g.get('temperature_c'), '3.0f', f' {deg}C', ' n/a')}"
+            f"  {fmt(g.get('utilization_percent'), '3.0f', ' %', ' n/a')}")
+
+    frame = [header] + _hcat(power_box, graph_box, w) + bottom
+    # the card box only when the terminal is tall enough; otherwise the single summary line remains
+    room = height - len(frame) - 2 - (1 if gpu_line else 0)
+    if card_lines and room >= 3:
+        frame += _box("GPUS (card-side readings, nvidia-smi)", card_lines, w, ascii_mode, height=room)
+    frame.append(alert_line)
+    if gpu_line:
+        frame.append(gpu_line)
+    frame.append(status_line)
     while len(frame) < height:
         frame.append("")
     return [ln[:w].ljust(w) for ln in frame[:height]]
@@ -200,6 +234,7 @@ def _main(stdscr, source, refresh: float, ascii_mode: bool) -> int:
     history: list = []
     info: Optional[dict] = None
     message = ""
+    gpus: Optional[dict] = None
     last_fetch = 0.0
     while True:
         if time.time() - last_fetch >= refresh:
@@ -207,6 +242,10 @@ def _main(stdscr, source, refresh: float, ascii_mode: bool) -> int:
             try:
                 sample = source.status()
                 history = source.history(GRAPH_WINDOWS[graph_idx])
+                try:
+                    gpus = source.gpus()
+                except Exception:  # noqa: BLE001 - optional feature
+                    gpus = None
                 if info is None:
                     try:
                         info = source.info()
@@ -222,7 +261,7 @@ def _main(stdscr, source, refresh: float, ascii_mode: bool) -> int:
                 stdscr.addstr(0, 0, f"terminal too small: {MIN_COLS}x{MIN_ROWS} needed, {w}x{h} available")
             else:
                 for y, line in enumerate(render(sample, history, info, w, h, ascii_mode, source.kind,
-                                                GRAPH_WINDOWS[graph_idx], message)):
+                                                GRAPH_WINDOWS[graph_idx], message, gpus)):
                     stdscr.addstr(y, 0, line)
             stdscr.refresh()
         except curses.error:

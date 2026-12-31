@@ -24,6 +24,10 @@ class FakeSource:
     def info(self):
         return self.psu.info()
 
+    def gpus(self):
+        return {"gpus": [], "summary": {"count": 0, "total_w": 0, "on_psu": None, "on_psu_w": None},
+                "available": False, "error": None}
+
     def close(self):
         pass
 

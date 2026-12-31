@@ -24,9 +24,10 @@ Replies:
 | Request | `data` |
 |---|---|
 | `{"cmd":"ping"}` | `{"api":1,"version":"1.0.0","uptime_s":12.5,"interval":1.0,"allow_write":false,"pid":1234}` |
-| `{"cmd":"status"}` | `{"sample":{...},"sample_age_s":0.4,"stale":false,"poll_errors":0,"last_error":null,"interval":1.0}` |
+| `{"cmd":"status"}` | `{"sample":{...},"sample_age_s":0.4,"stale":false,"poll_errors":0,"last_error":null,"interval":1.0,"gpus":{...}}` — `gpus` is the `gpus` reply |
 | `{"cmd":"history","seconds":60}` | `{"points":[{"t":59.9,"watts":158.0,"temperature_c":23.0},...],"seconds":60.0}` — `t` counts from the start of the window |
 | `{"cmd":"stats"}` | `{"1m":{"avg":161.2,"max":190.0,"tmax":23.0,"samples":60},"5m":{...},"15m":{...}}` |
+| `{"cmd":"gpus"}` | `{"gpus":[{"index":0,"bus":"01:00.0","name":"RTX 3090","power_w":18.35,"power_limit_w":350,"temperature_c":22,"utilization_percent":0},...],"summary":{"count":8,"total_w":111.8,"on_psu":[0,3] or null,"on_psu_w":33.2 or null},"available":true,"age_s":0.4,"stale":false,"error":null}` |
 | `{"cmd":"info"}` | `{"model":"MEG Ai1300P","handshake_model":"MEG Ai1300P","vendor":"MSI","revision":"1.1","serial":"…","pid":"56d4","layout":"P","nominal_watts":1300,"layout_validated":true,"device":"/dev/hidraw8"}` |
 | `{"cmd":"read","reg":"e0"}` | `{"reg":"e0","data":"ff d2 13 f0 …"}` — read-only registers |
 | `{"cmd":"fan","mode":"custom","duty":40,"save":false}` | `{"accepted":true}` — root + `--allow-write` |

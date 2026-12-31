@@ -100,25 +100,55 @@ def format_history(points: List[dict], as_json: bool) -> None:
 
 # --------------------------------------------------------------------------- commands
 
+def gpu_summary_line(summary: dict) -> str:
+    line = f"GPUs           : {summary['count']} cards, {summary['total_w']} W (card-side readings)"
+    if summary.get("on_psu") is not None:
+        names = ", ".join(map(str, summary["on_psu"])) or "none"
+        line += f"; wired to this power supply (GPU {names}): {summary['on_psu_w']} W"
+    return line
+
+
+def cmd_gpus(args) -> int:
+    src = open_source(args.mode, args.socket, args.device, psu_gpus=args.psu_gpus)
+    try:
+        snap = src.gpus()
+    except ClientError as e:
+        return _fail(str(e), EXIT_NO_DATA)
+    if args.json:
+        _emit(snap, True)
+        return EXIT_OK
+    if not snap.get("gpus"):
+        return _fail(f"no graphics card reading: {snap.get('error') or 'nvidia-smi unavailable'}", EXIT_NO_DATA)
+    for g in snap["gpus"]:
+        print(f"GPU{g['index']:<2} {g['bus']:<12} {g['name']:<16} {g['power_w']:7.1f} W / {g['power_limit_w']:6.1f} W"
+              f"  {g['temperature_c']:3.0f} °C  {g['utilization_percent']:3.0f} %")
+    print(gpu_summary_line(snap["summary"]))
+    return EXIT_OK
+
+
 def cmd_status(args) -> int:
-    src = open_source(args.mode, args.socket, args.device)
+    src = open_source(args.mode, args.socket, args.device, psu_gpus=args.psu_gpus)
     try:
         s = src.status()
         info = src.info() if args.info else None
         if args.json:
             out = dict(s)
+            out["gpus"] = src.gpus()
             if info:
                 out["identity"] = info
             _emit(out, True)
         else:
             print(format_status(s, info))
+            snap = src.gpus()
+            if snap.get("gpus"):
+                print(gpu_summary_line(snap["summary"]))
         return EXIT_OK
     except ClientError as e:
         return _fail(str(e), EXIT_NO_DATA)
 
 
 def cmd_info(args) -> int:
-    src = open_source(args.mode, args.socket, args.device)
+    src = open_source(args.mode, args.socket, args.device, psu_gpus=args.psu_gpus)
     try:
         _emit(src.info() or {}, args.json)
         return EXIT_OK
@@ -127,7 +157,7 @@ def cmd_info(args) -> int:
 
 
 def cmd_history(args) -> int:
-    src = open_source(args.mode, args.socket, args.device)
+    src = open_source(args.mode, args.socket, args.device, psu_gpus=args.psu_gpus)
     try:
         format_history(src.history(args.seconds), args.json)
         return EXIT_OK
@@ -136,7 +166,7 @@ def cmd_history(args) -> int:
 
 
 def cmd_watch(args) -> int:
-    src = open_source(args.mode, args.socket, args.device)
+    src = open_source(args.mode, args.socket, args.device, psu_gpus=args.psu_gpus)
     try:
         while True:
             t0 = time.monotonic()
@@ -165,7 +195,7 @@ def cmd_log(args) -> int:
         stop["flag"] = True
     for sig in (signal.SIGINT, signal.SIGTERM):
         signal.signal(sig, _stop)
-    src = open_source(args.mode, args.socket, args.device)
+    src = open_source(args.mode, args.socket, args.device, psu_gpus=args.psu_gpus)
     out = sys.stdout if args.output == "-" else open(args.output, "a", newline="", buffering=1)
     writer = csv.writer(out)
     if args.output != "-" and out.tell() == 0:
@@ -222,7 +252,7 @@ def cmd_tui(args) -> int:
     from .tui import run
     ascii_mode = args.ascii or not _utf8_terminal()
     try:
-        src = open_source(args.mode, args.socket, args.device)
+        src = open_source(args.mode, args.socket, args.device, psu_gpus=args.psu_gpus)
         return run(src, refresh=0.5, ascii_mode=ascii_mode)
     except ClientError as e:
         return _fail(str(e), EXIT_NO_DATA)
@@ -240,7 +270,7 @@ def cmd_daemon(args) -> int:
     allow_write = args.allow_write or os.environ.get("MSI_PSU_ALLOW_WRITE") == "1"
     d = Daemon(device=args.device, interval=args.interval, socket_path=args.socket,
                http_bind=None if args.no_http else args.http_bind, http_port=args.http_port,
-               allow_write=allow_write, history_seconds=args.history)
+               allow_write=allow_write, history_seconds=args.history, psu_gpus=args.psu_gpus)
     if allow_write:
         import logging as _l
         _l.getLogger("msi_psu.daemon").warning("write commands are ENABLED for root clients")
@@ -329,6 +359,9 @@ def build_parser() -> argparse.ArgumentParser:
                        help="daemon socket path (default /run/msi-psu/msi-psu.sock)")
         c.add_argument("--device", default=d,
                        help="hidraw node to use in direct mode (default: auto-detect by VID/PID)")
+        c.add_argument("--psu-gpus", default=argparse.SUPPRESS if suppress else None, metavar="LIST",
+                       help="graphics cards wired to this power supply: indexes or PCIe addresses, e.g. 0,3 "
+                            "('all' or 'none'); default: the MSI_PSU_GPUS environment variable")
         mode_default = argparse.SUPPRESS if suppress else "auto"
         mode = c.add_mutually_exclusive_group()
         mode.add_argument("--direct", dest="mode", action="store_const", const="direct", default=mode_default,
@@ -352,6 +385,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = add("status", "one complete reading (default command)", cmd_status)
     s.add_argument("--json", action="store_true", help="JSON output")
     s.add_argument("--info", action="store_true", help="include identity (serial, firmware)")
+
+    s = add("gpus", "graphics card readings from nvidia-smi (power, temperature, utilization)", cmd_gpus)
+    s.add_argument("--json", action="store_true", help="JSON output")
 
     s = add("info", "identity of the power supply (model, firmware, serial)", cmd_info)
     s.add_argument("--json", action="store_true", help="JSON output")

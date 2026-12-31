@@ -21,6 +21,7 @@ from typing import Callable, Optional
 from . import __version__
 from . import protocol as P
 from .device import DeviceError, MsiPsu
+from .gpus import GpuMonitor, gpus_to_prometheus, selection_from_env
 
 log = logging.getLogger("msi_psu.daemon")
 
@@ -146,7 +147,8 @@ class Daemon:
     def __init__(self, device: Optional[str] = None, interval: float = 1.0,
                  socket_path: str = DEFAULT_SOCKET, http_bind: Optional[str] = DEFAULT_HTTP_BIND,
                  http_port: int = DEFAULT_HTTP_PORT, allow_write: bool = False,
-                 history_seconds: int = 3600, factory: Callable[[], MsiPsu] = MsiPsu):
+                 history_seconds: int = 3600, factory: Callable[[], MsiPsu] = MsiPsu,
+                 psu_gpus: Optional[str] = None, gpu_query=None):
         self.interval = interval
         self.socket_path = socket_path
         self.http_addr = (http_bind, http_port) if http_bind else None
@@ -157,6 +159,9 @@ class Daemon:
         self.stop_event = threading.Event()
         self._server: Optional[socket.socket] = None
         self._http: Optional[ThreadingHTTPServer] = None
+        query = gpu_query if gpu_query is not None else _default_gpu_query
+        self.gpu = GpuMonitor(selection=psu_gpus if psu_gpus is not None else selection_from_env(),
+                              interval=max(1.0, min(5.0, interval * 2)), query=query or _default_gpu_query)
 
     # -- permissions -------------------------------------------------------------------
     def control_allowed(self, peer_uid: int) -> bool:
@@ -174,6 +179,8 @@ class Daemon:
             threading.Thread(target=self._http.serve_forever, name="http", daemon=True).start()
             log.info("Prometheus endpoint on http://%s:%d/metrics", *self.http_addr)
         self.sampler.start()
+        self.gpu.refresh()
+        self.gpu.start()
         threading.Thread(target=self._accept_loop, name="socket", daemon=True).start()
         log.info("listening on %s (write commands %s)", self.socket_path,
                  "enabled for root" if self.allow_write else "disabled")
@@ -191,6 +198,7 @@ class Daemon:
     def stop(self) -> None:
         self.stop_event.set()
         self.sampler.stop_event.set()
+        self.gpu.stop_event.set()
         if self._http:
             self._http.shutdown()
             self._http.server_close()
@@ -245,7 +253,9 @@ class Daemon:
             data = {"api": API_VERSION, "version": __version__, "uptime_s": round(time.time() - self.started, 1),
                     "interval": self.sampler.interval, "allow_write": self.allow_write, "pid": os.getpid()}
         elif cmd == "status":
-            data = self.sampler.status()
+            data = dict(self.sampler.status(), gpus=self.gpu.snapshot())
+        elif cmd == "gpus":
+            data = self.gpu.snapshot()
         elif cmd == "history":
             seconds = min(max(float(request.get("seconds", 60)), 1.0), 86400.0)
             data = {"points": self.sampler.buffer.history(seconds), "seconds": seconds}
@@ -302,7 +312,13 @@ class Daemon:
         }
         if status["sample_age_s"] is not None:
             extra["msi_psu_sample_age_seconds"] = status["sample_age_s"]
-        return P.to_prometheus(status["sample"], self.sampler.buffer.stats(), extra)
+        return (P.to_prometheus(status["sample"], self.sampler.buffer.stats(), extra)
+                + gpus_to_prometheus(self.gpu.snapshot()))
+
+
+def _default_gpu_query():
+    from .gpus import query_nvidia_smi
+    return query_nvidia_smi()
 
 
 def peer_uid(conn: socket.socket) -> int:
