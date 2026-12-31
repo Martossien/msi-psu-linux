@@ -75,7 +75,8 @@ fi
 log "4/5 systemd unit"
 install -D -m 644 "$SOURCE/systemd/msi-psu.service" /etc/systemd/system/msi-psu.service
 systemctl daemon-reload
-systemctl enable --now msi-psu.service
+systemctl enable msi-psu.service >/dev/null
+systemctl restart msi-psu.service   # also on upgrade: make the daemon run the newly installed code
 
 log "5/5 waiting for the daemon"
 for _ in $(seq 1 20); do

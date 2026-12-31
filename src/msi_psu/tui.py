@@ -206,7 +206,8 @@ def render(sample: Optional[dict], history: Sequence[dict], info: Optional[dict]
     # the card box only when the terminal is tall enough; otherwise the single summary line remains
     room = height - len(frame) - 2 - (1 if gpu_line else 0)
     if card_lines and room >= 3:
-        frame += _box("GPUS (card-side readings, nvidia-smi)", card_lines, w, ascii_mode, height=room)
+        frame += _box("GPUS (card-side readings, nvidia-smi)", card_lines, w, ascii_mode,
+                     height=min(room, len(card_lines) + 2))
     frame.append(alert_line)
     if gpu_line:
         frame.append(gpu_line)
